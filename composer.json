@@ -15,7 +15,7 @@
     ],
     "require": {
         "php": "^8.5",
-        "doppar/axios": "1.*"
+        "doppar/axios": "4.*"
     },
     "require-dev": {
         "mockery/mockery": "^1.6",
