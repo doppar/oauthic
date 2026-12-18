@@ -1,5 +1,13 @@
 # Release Notes
 
+## v4.0.2 - 2026-12-18
+
+### What's Changed
+
+* Verify OAuth state and stop credentials leaking into other requests by [@techmahedy](https://github.com/techmahedy) in https://github.com/doppar/oauthic/pull/9
+
+**Full Changelog**: https://github.com/doppar/oauthic/compare/v4.0.1...v4.0.2
+
 ## v4.0.1 - 2026-12-17
 
 ### What's Changed
