@@ -2,7 +2,7 @@
 
 namespace Doppar\OAuthic\Drivers;
 
-use Doppar\Axios\Http\Axios;
+use Doppar\OAuthic\Exceptions\AuthException;
 use Doppar\OAuthic\User;
 
 /**
@@ -90,36 +90,42 @@ class GithubProvider extends AbstractProvider
     #[\Override]
     public function getUserByToken(#[\SensitiveParameter] string $token): array
     {
-        $userResponse = Axios::to("https://api.github.com/user")
-            ->withHeaders([
-                "Authorization" => "token " . $token,
-                "Accept" => "application/json",
-            ])
-            ->get()
-            ->json();
+        $userResponse = $this->getWithToken("https://api.github.com/user", $token);
 
-        $userResponse = (array) $userResponse;
+        if (!isset($userResponse["id"])) {
+            throw new AuthException("GitHub did not return a user");
+        }
 
         // GitHub might not return the email in the user response,
         // So we need a separate request
-        if (!isset($userResponse["email"])) {
-            $emailsResponse = Axios::to("https://api.github.com/user/emails")
-                ->withHeaders([
-                    "Authorization" => "token " . $token,
-                    "Accept" => "application/json",
-                ])
-                ->get()
-                ->json();
-
-            foreach ((array) $emailsResponse as $email) {
-                if ($email["primary"] && $email["verified"]) {
-                    $userResponse["email"] = $email["email"];
-                    break;
-                }
-            }
+        if (empty($userResponse["email"])) {
+            $userResponse["email"] = $this->getPrimaryEmail($token);
         }
 
         return $userResponse;
+    }
+
+    /**
+     * Get the primary verified email, or null when the token may not read it.
+     *
+     * @param string $token
+     * @return string|null
+     */
+    private function getPrimaryEmail(#[\SensitiveParameter] string $token): ?string
+    {
+        try {
+            $emails = $this->getWithToken("https://api.github.com/user/emails", $token);
+        } catch (AuthException) {
+            return null;
+        }
+
+        foreach ($emails as $email) {
+            if (!empty($email["primary"]) && !empty($email["verified"])) {
+                return $email["email"] ?? null;
+            }
+        }
+
+        return null;
     }
 
     /**

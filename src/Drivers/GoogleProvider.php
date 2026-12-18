@@ -2,7 +2,7 @@
 
 namespace Doppar\OAuthic\Drivers;
 
-use Doppar\Axios\Http\Axios;
+use Doppar\OAuthic\Exceptions\AuthException;
 use Doppar\OAuthic\User;
 
 /**
@@ -91,16 +91,13 @@ class GoogleProvider extends AbstractProvider
     #[\Override]
     public function getUserByToken(#[\SensitiveParameter] string $token): array
     {
-        $response = Axios::to('https://www.googleapis.com/oauth2/v1/userinfo')
-            ->withoutHttp2()
-            ->withHeaders([
-                'Authorization' => 'Bearer ' . $token,
-                'Accept' => 'application/json'
-            ])
-            ->get()
-            ->json();
+        $response = $this->getWithToken('https://www.googleapis.com/oauth2/v1/userinfo', $token);
 
-        return (array) $response;
+        if (!isset($response['id']) && !isset($response['sub'])) {
+            throw new AuthException('Google did not return a user');
+        }
+
+        return $response;
     }
 
     /**
@@ -122,7 +119,7 @@ class GoogleProvider extends AbstractProvider
         return new User([
             'id' => $id,
             'name' => $name,
-            'email' => $user['email'] ?? null,
+            'email' => $this->getVerifiedEmail($user),
             'avatar' => $user['picture'] ?? null,
         ]);
     }

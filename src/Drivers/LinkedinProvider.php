@@ -4,7 +4,6 @@ namespace Doppar\OAuthic\Drivers;
 
 use Doppar\OAuthic\User;
 use Doppar\OAuthic\Exceptions\AuthException;
-use Doppar\Axios\Http\Axios;
 
 /**
  * Class LinkedinProvider
@@ -37,7 +36,6 @@ class LinkedinProvider extends AbstractProvider
             'redirect_uri' => $this->config['redirect'],
             'scope' => $this->getScopes(),
             'response_type' => 'code',
-            'state' => bin2hex(random_bytes(16)),
         ]);
     }
 
@@ -70,46 +68,6 @@ class LinkedinProvider extends AbstractProvider
     }
 
     /**
-     * Exchange the authorization code for an access token.
-     *
-     * @param string $code
-     * @return string
-     * @throws \Doppar\OAuthic\Exceptions\AuthException
-     */
-    #[\Override]
-    protected function getAccessToken(#[\SensitiveParameter] string $code): string
-    {
-        $response = Axios::to($this->getTokenUrl())
-            ->asForm()
-            ->withHeaders($this->getTokenHeaders())
-            ->post($this->getTokenFields($code));
-
-        $statusCode = $response->status();
-        if ($statusCode !== 200) {
-            $errorBody = $response->body();
-            throw new AuthException(
-                "LinkedIn returned status $statusCode. Response: $errorBody"
-            );
-        }
-
-        try {
-            $data = $response->json();
-        } catch (\Exception $e) {
-            throw new AuthException(
-                'Failed to decode JSON response: ' . $e->getMessage()
-            );
-        }
-
-        if (!isset($data['access_token'])) {
-            throw new AuthException(
-                'Invalid access token response: ' . json_encode($data)
-            );
-        }
-
-        return $data['access_token'];
-    }
-
-    /**
      * Get the headers required for the token request.
      *
      * @return array
@@ -123,6 +81,11 @@ class LinkedinProvider extends AbstractProvider
         ];
     }
 
+    /**
+     * Get the scope string for the authorization URL.
+     *
+     * @return string
+     */
     protected function getScopes(): string
     {
         return implode($this->scopeSeparator, $this->config['scopes'] ?? [
@@ -141,45 +104,20 @@ class LinkedinProvider extends AbstractProvider
     #[\Override]
     public function getUserByToken(#[\SensitiveParameter] string $token): array
     {
-        $curl = curl_init();
+        $userInfo = $this->getWithToken('https://api.linkedin.com/v2/userinfo', $token);
 
-        curl_setopt_array($curl, [
-            CURLOPT_URL => 'https://api.linkedin.com/v2/userinfo',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'GET',
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Bearer ' . $token . ''
-            ]
-        ]);
-
-        $response = curl_exec($curl);
-        $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        curl_close($curl);
-
-        // Handle potential errors
-        if ($httpCode !== 200) {
-            throw new \Exception("LinkedIn API request failed with status: $httpCode");
-        }
-
-        $userInfo = json_decode($response, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new \Exception("Failed to decode LinkedIn API response");
+        if (!isset($userInfo['sub'])) {
+            throw new AuthException('LinkedIn did not return a user');
         }
 
         return [
-            'id' => $userInfo['sub'] ?? null,
+            'id' => $userInfo['sub'],
             'first_name' => $userInfo['given_name'] ?? null,
             'last_name' => $userInfo['family_name'] ?? null,
             'name' => $userInfo['name'] ?? null,
             'avatar' => $userInfo['picture'] ?? null,
             'email' => $userInfo['email'] ?? null,
-        ];
+        ] + $userInfo;
     }
 
     /**
@@ -194,7 +132,7 @@ class LinkedinProvider extends AbstractProvider
         return new User([
             'id' => $user['id'],
             'name' => $user['name'] ?? null,
-            'email' => $user['email'] ?? null,
+            'email' => $this->getVerifiedEmail($user),
             'avatar' => $user['avatar'] ?? null,
             'first_name' => $user['first_name'] ?? null,
             'last_name' => $user['last_name'] ?? null,

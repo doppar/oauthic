@@ -23,11 +23,18 @@ class User implements UserInterface
     protected array $user;
 
     /**
+     * The response of the provider before it was mapped.
+     *
+     * @var array<array-key, mixed>
+     */
+    protected array $raw = [];
+
+    /**
      * The name of the OAuth provider (e.g., google, github).
      *
      * @var string
      */
-    protected string $provider;
+    protected string $provider = "";
 
     /**
      * User constructor.
@@ -80,13 +87,26 @@ class User implements UserInterface
     }
 
     /**
-     * Get the raw user array as returned by the provider.
+     * Get the mapped user array together with every field the provider returned.
      *
      * @return array
      */
     public function getRaw(): array
     {
-        return $this->user;
+        return $this->user + $this->raw;
+    }
+
+    /**
+     * Set the raw response of the provider.
+     *
+     * @param array<array-key, mixed> $raw
+     * @return $this
+     */
+    public function setRaw(array $raw): self
+    {
+        $this->raw = $raw;
+
+        return $this;
     }
 
     /**
