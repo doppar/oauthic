@@ -3,7 +3,6 @@
 namespace Doppar\OAuthic;
 
 use Doppar\OAuthic\Contracts\ProviderInterface;
-use Doppar\OAuthic\Drivers\AbstractProvider;
 use Doppar\OAuthic\Exceptions\AuthException;
 
 /**
@@ -25,11 +24,11 @@ class OAuthic
     private static ?OAuthic $instance = null;
 
     /**
-     * Global configuration array for all drivers.
+     * Configuration set by configure(), or null to use the "oauthic" config file.
      *
-     * @var array
+     * @var array|null
      */
-    private static array $config = [];
+    private static ?array $config = null;
 
     /**
      * Array of custom driver class mappings.
@@ -39,26 +38,9 @@ class OAuthic
     private static array $customDrivers = [];
 
     /**
-     * The active driver instance.
-     *
-     * @var AbstractProvider|null
+     * OAuthic constructor.
      */
-    private ?AbstractProvider $driverInstance = null;
-
-    /**
-     * The currently selected driver name.
-     *
-     * @var string
-     */
-    private string $currentDriver;
-
-    /**
-     * Loads default configuration using a `config('oauthic')` helper.
-     */
-    private function __construct()
-    {
-        OAuthic::configure(config("oauthic"));
-    }
+    private function __construct() {}
 
     /**
      * Get the singleton instance of OAuthic.
@@ -105,32 +87,24 @@ class OAuthic
      */
     public static function driver(string $driver): ProviderInterface
     {
-        $instance = self::getInstance();
-        $instance->currentDriver = $driver;
-        $instance->driverInstance = $instance->createDriver($driver);
-
-        return $instance->driverInstance;
+        return self::getInstance()->createDriver($driver);
     }
 
     /**
      * Create a driver instance (either custom or built-in).
      *
      * @param string $driver
-     * @return AbstractProvider
+     * @return ProviderInterface
      * @throws AuthException
      */
-    private function createDriver(string $driver): AbstractProvider
+    private function createDriver(string $driver): ProviderInterface
     {
         $config = $this->getDriverConfig($driver);
 
-        if (isset(self::$customDrivers[$driver])) {
-            $class = self::$customDrivers[$driver];
-            return new $class($config);
-        }
+        $class = self::$customDrivers[$driver]
+            ?? "Doppar\\OAuthic\\Drivers\\" . ucfirst($driver) . "Provider";
 
-        $class = "Doppar\\OAuthic\\Drivers\\" . ucfirst($driver) . "Provider";
-
-        if (!class_exists($class)) {
+        if (!is_subclass_of($class, ProviderInterface::class)) {
             throw new AuthException("Driver [{$driver}] not supported.");
         }
 
@@ -146,13 +120,15 @@ class OAuthic
      */
     private function getDriverConfig(string $driver): array
     {
-        if (!isset(self::$config[$driver])) {
+        $config = self::$config ?? (array) config("oauthic");
+
+        if (!isset($config[$driver])) {
             throw new AuthException(
                 "Configuration for driver [{$driver}] not found.",
             );
         }
 
-        return self::$config[$driver];
+        return $config[$driver];
     }
 
     /**

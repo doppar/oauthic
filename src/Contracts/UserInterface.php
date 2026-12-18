@@ -33,7 +33,7 @@ interface UserInterface
     public function getAvatar(): ?string;
 
     /**
-     * Get the raw user array as returned by the provider.
+     * Get the mapped user array together with every field the provider returned.
      *
      * @return array
      */
